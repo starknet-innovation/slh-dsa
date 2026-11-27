@@ -1,0 +1,10 @@
+{
+  "name": "slh-dsa-snip36-driver",
+  "private": true,
+  "type": "module",
+  "description": "Builds inputs for, and drives, the snip-36-prover-wasm browser prover. Versions match that repo's package.json.",
+  "dependencies": {
+    "@scure/starknet": "2.4.0",
+    "playwright": "1.63.0"
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "network": "SN_SEPOLIA",
+  "date": "2026-11-27",
+  "toolchain": {
+    "scarb": "2.22.0",
+    "sierra": "1.10.0",
+    "starknet_foundry": "0.65.0"
+  },
+  "deployer_address": "0x2d7b50ded639d1347ae65240be703664990b49e894ca9276663f4d972a4dd30",
+  "rpc_used_for_declare": "https://starknet-sepolia.drpc.org",
+  "split_verifier": {
+    "class_hash": "0x3d33f4d997f46e6d27960fbea0ce75080f0b8801190980c5c7a0cb2a5f843c7",
+    "declare_tx": "0x0241c6022d8a822134df6d2406ced06013e6b67b7d87a223fe37229207bb6d40",
+    "address": "0x02b4b8466e4c70238c3c75d82133fcb33ff4b0a3e0c58f65fb97a871a45787bd",
+    "deploy_tx": "0x02d00873361d6fb6e993d3cd99c6c282ad212da134de3b64790a0a81d48f78ab"
+  },
+  "virtual_executor": {
+    "class_hash": "0x3ddebb0e7447e0ce23b0495783629787e03b8e1ce1c6bc1314bce19891ea1a1",
+    "address": "0x046cfd6c53282e71dc2cc93ebd5ae73c0e752385b67f2a20ffd333cf886ab13b",
+    "deploy_tx": "0x0368a73e333cca70a7617b88065b619825ada844ec2539dc4fe0f1ded3d5d305",
+    "deploy_block": 18790688
+  },
+  "proof_account": {
+    "class_hash": "0x631f8d8850a273d846562757bbd90fd0bb1d58da04378c24f9261e6458bd90c",
+    "address": "0x0494f38249dfb5f50ca2f1b1af27d539220a0d686fd606c42b8e71e7f6f84d23",
+    "deploy_tx": "0x02edfe8196a0920c53582b32b5b1619a3ec840ea2a32bd9b2748365328e7d7a3",
+    "pk_hash": "0x79c987ade1a963b887d1a39876ae7df233f6ec6ff246324bf1231510b872b11"
+  },
+  "end_to_end_run": {
+    "intent_hash": "0x267e496e51db3b0f85bbecd40090a399acd5119279892baa66ca8f99517566e",
+    "record_txs": [
+      {
+        "segment": 1,
+        "tx": "0x044fb530d24fe41aa906803bb3339d63b90cc224d5f2b43ac168ff80ccb8add3",
+        "checkpoint_key": "0x2f9a41015921dddd7bfbb9e9af6f14bc71a0c552e6b350f5d069516d51afe80",
+        "block": 18791531,
+        "fee_strk": 2.1673984771457926
+      },
+      {
+        "segment": 2,
+        "tx": "0x03106d46df280421b616f7cb2d6c9ba21d1d8a00e75def310835fb120621e719",
+        "checkpoint_key": "0x646e0bb72e3aa17c3efcc8480c6e520b18849a12d98c391a80f066091a6bac7",
+        "block": 18791618,
+        "fee_strk": 2.167397272617934
+      },
+      {
+        "segment": 3,
+        "tx": "0x0277fb7ae70ad2ba3f1b8a2de7d642f8c60b39a012a6fbe5b47f0961bcdb2247",
+        "checkpoint_key": "0x61ca26f86c6cc7bdfcfd70e262f993700b462258fb4098bb3a2aefc2e891a78",
+        "block": 18791707,
+        "fee_strk": 2.1673951075970743
+      }
+    ],
+    "account_tx": {
+      "tx": "0x3d891a057d96cbde29d8338e920612b6f526d284f8cd3064554e904ad083558",
+      "block": 18791816,
+      "status": "SUCCEEDED",
+      "fee_strk": 2.141994984770181,
+      "signature": []
+    },
+    "prover": "snip-36-prover-wasm with executor rebuilt on cairo-lang 2.22.0 (driver/executor-rebuild.patch)"
+  }
+}

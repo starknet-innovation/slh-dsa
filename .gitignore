@@ -1,0 +1,14 @@
+# Build output and caches
+target/
+.snfoundry_cache/
+node_modules/
+
+# Throwaway SLH-DSA private key used for the Sepolia test vectors
+vectors/key.pem
+*.pem
+
+# Prover run artefacts (PIEs, proofs, logs); the on-chain results are in deployments.json
+driver/runs/
+driver/e2e/seg*/
+driver/e2e/final-request.json
+driver/e2e/min_block

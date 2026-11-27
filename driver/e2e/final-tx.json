@@ -1,0 +1,37 @@
+{
+ "intent_hash": "0x267e496e51db3b0f85bbecd40090a399acd5119279892baa66ca8f99517566e",
+ "max_fee_fri": "6646247982008305664",
+ "transaction": {
+  "type": "INVOKE",
+  "version": "0x3",
+  "sender_address": "0x494f38249dfb5f50ca2f1b1af27d539220a0d686fd606c42b8e71e7f6f84d23",
+  "calldata": [
+   "0x1",
+   "0x2b4b8466e4c70238c3c75d82133fcb33ff4b0a3e0c58f65fb97a871a45787bd",
+   "0x1ae39ff607feee88db9ef30744d81ef36507d3c544dfb98c2cd236a83d88eae",
+   "0x1",
+   "0x0"
+  ],
+  "signature": [],
+  "nonce": "0x0",
+  "resource_bounds": {
+   "l1_gas": {
+    "max_amount": "0x0",
+    "max_price_per_unit": "0x61a669d60516"
+   },
+   "l2_gas": {
+    "max_amount": "0x7000000",
+    "max_price_per_unit": "0xd2c9efcb8"
+   },
+   "l1_data_gas": {
+    "max_amount": "0x400",
+    "max_price_per_unit": "0xf79aa030c2"
+   }
+  },
+  "tip": "0x0",
+  "paymaster_data": [],
+  "account_deployment_data": [],
+  "nonce_data_availability_mode": "L1",
+  "fee_data_availability_mode": "L1"
+ }
+}
