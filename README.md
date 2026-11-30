@@ -10,12 +10,18 @@ proofs.
 
 ## Result
 
-It works on Starknet Sepolia. On 2026-11-27 an account with no classical key executed
-a transaction that carried an empty signature and one proof:
-[`0x3d891a05…083558`](https://sepolia.voyager.online/tx/0x3d891a057d96cbde29d8338e920612b6f526d284f8cd3064554e904ad083558).
+It works on Starknet Sepolia and on Starknet mainnet. In both runs an account with no
+classical key executed a transaction that carried an empty signature and one proof:
+
+| Network | Date | Account transaction |
+|---|---|---|
+| Sepolia | 2026-11-27 | [`0x3d891a05…083558`](https://sepolia.voyager.online/tx/0x3d891a057d96cbde29d8338e920612b6f526d284f8cd3064554e904ad083558) |
+| Mainnet | 2026-11-30 | [`0x02da5468…ec165`](https://voyager.online/tx/0x2da54682c62ae5b751ababa1707f37fd4927c89c77a8dac78086d2c87fec165) |
+
+The contracts have the same class hashes and addresses on both networks.
 
 It is also expensive. One signature needs four proofs, four proof-bearing transactions
-and about eight and a half minutes of single-threaded browser proving.
+and about eight minutes of single-threaded browser proving.
 
 | One SLH-DSA-SHA2-128s verification | Measured |
 |---|--:|
@@ -23,8 +29,13 @@ and about eight and a half minutes of single-threaded browser proving.
 | Cairo steps, as one call | 4,455,039 |
 | Sierra gas, as one call | about 1.87 billion |
 | Proofs needed | 4 |
-| Proving time per proof | 120 to 133 s, 4 to 5.3 GB |
+| Proving time per proof | 104 to 133 s, 3.6 to 5.3 GB |
 | Fees on Sepolia | 8.64 test STRK for the four transactions |
+| Fees on mainnet | 9.30 STRK for the four transactions, after 25.55 STRK to declare and deploy |
+
+The two runs signed different transactions, so their signatures and segment sizes
+differ. On mainnet the four proofs took 446 s in total and the whole run spanned
+about 330 blocks, from the first proof's reference block to the account transaction.
 
 For comparison, the `__validate__` limits are 1,000,000 steps and 100,000,000 gas, so
 the signature cannot be checked on-chain directly.
@@ -74,6 +85,7 @@ The run used the cuts 1, 3 and 5: FORS with layer 0, then two layers per segment
 | `proving-proxy/` | Synthetic workload used for an early proving-time estimate |
 | `vectors/` | Public key, message and signature of the test vector |
 | `deployments.json` | Sepolia addresses, class hashes and the transactions of the run |
+| `deployments-mainnet.json` | The same for mainnet, with fees and per-segment proving figures |
 
 ## Running the tests
 
@@ -99,22 +111,34 @@ python3 scripts/ref_verify.py pub.der msg.bin sig.bin --cairo src/fixture.cairo
 `msg.bin` is the 32-byte big-endian encoding of the signed felt. Private keys are not
 kept in this repository.
 
-## Reproducing the Sepolia run
+## Reproducing the runs
 
-See [`driver/README.md`](driver/README.md) for the commands of one segment and
-`driver/e2e/chain.sh` for the loop that proved and recorded the first three.
+Both runs need
+[snip-36-prover-wasm](https://github.com/starknet-innovation/snip-36-prover-wasm) with
+an executor that compiles Sierra 1.10.0, which releases from v1.1.0 include.
 
-The run needs a build of
-[snip-36-prover-wasm](https://github.com/starknet-innovation/snip-36-prover-wasm) whose
-executor compiles Sierra 1.10.0. Stock `main` did not at the time of the run. The change
-is proposed in
-[snip-36-prover-wasm#29](https://github.com/starknet-innovation/snip-36-prover-wasm/pull/29),
-and `driver/executor-rebuild.patch` records the quicker, non-reproducible rebuild that
-the run itself used.
+- **Mainnet** used the released v1.1.2 modules and that repository's own
+  `scripts/custom-input.mjs` and `scripts/custom-run.mjs`. Run `npm run demo:build`
+  there first; without it `custom-run` waits for a page that never becomes ready.
+  Segment calldata comes from `scripts/segments.py`, and the account transaction and
+  its intent hash from `driver/intent.mjs`.
+- **Sepolia** predates those releases. It used the scripts in `driver/` (see
+  [`driver/README.md`](driver/README.md) and `driver/e2e/chain.sh`) and a quick,
+  non-reproducible rebuild of the executor, recorded in `driver/executor-rebuild.patch`.
+  That rebuild was later done properly in
+  [snip-36-prover-wasm#29](https://github.com/starknet-innovation/snip-36-prover-wasm/pull/29).
+
+Declarations of Sierra 1.10.0 classes must go through a node whose bundled compiler
+supports them. Pathfinder v0.24.3 does; v0.24.2 and Juno v0.16.8 do not.
 
 ## Limits and open questions
 
-- **Not on mainnet.** Mainnet declarations are restricted to allow-listed accounts.
+- **The mainnet deployment is a test.** The contracts there are the same unaudited
+  code, and the account is controlled by a throwaway key.
+- **Proof checking is not yet covered by Starknet's L1 proof.** The SNIP-36 draft has
+  proofs verified by consensus in its first phase, so the account's safety rests on
+  block producers checking the proof honestly, which a plain on-chain signature check
+  would not need.
 - **Who pays for the record transactions.** The account cannot authorise them from a
   partial verification, since anyone can produce a first segment for a garbage
   signature. The run used a classical account as relayer. This is unsolved.
@@ -127,7 +151,7 @@ the run itself used.
   The run set them at twice the prices of the moment.
 - **Latency.** Each proof must reference a block at least 10 blocks old, and each
   segment after the first must reference a block that contains the previous record.
-- **The key in the test run was a throwaway OpenSSL key on disk.** There is no wallet
+- **The key in both test runs was a throwaway OpenSSL key on disk.** There is no wallet
   or hardware-signer integration.
 
 For most accounts, an on-chain Falcon-512 verifier is cheaper and immediate; see
