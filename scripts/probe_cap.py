@@ -14,7 +14,7 @@ import sys
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "..", "scripts"))
+sys.path.insert(0, HERE)
 import ref_verify as rv  # noqa: E402
 import split_stats  # noqa: E402
 

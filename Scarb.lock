@@ -2,7 +2,7 @@
 version = 1
 
 [[package]]
-name = "slh_dsa_snip36"
+name = "slh_dsa_plain_account"
 version = "0.1.0"
 dependencies = [
  "snforge_std",

@@ -1,2 +1,0 @@
-{"command":"deploy","contract_address":"0x012045f9e79e6cc7b853a6a0b22d2f14f2d1929b2d29962ed64a152fe33cf9a6","transaction_hash":"0x0304e353258ecc043888e7aa87d9fc7e8a781bf327d8257840d8c9994cac2aaf","type":"response"}
-{"links":"contract: https://sepolia.voyager.online/contract/0x012045f9e79e6cc7b853a6a0b22d2f14f2d1929b2d29962ed64a152fe33cf9a6\ntransaction: https://sepolia.voyager.online/tx/0x0304e353258ecc043888e7aa87d9fc7e8a781bf327d8257840d8c9994cac2aaf\n","title":"deployment","type":"notification"}

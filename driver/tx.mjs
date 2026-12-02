@@ -33,7 +33,6 @@ export function invokeHash(tx, chain) {
     poseidonHashMany(tx.account_deployment_data.map(BigInt)),
     poseidonHashMany(tx.calldata.map(BigInt)),
   ];
-  if (tx.proof_facts?.length) fields.push(poseidonHashMany(tx.proof_facts.map(BigInt)));
   return poseidonHashMany(fields);
 }
 

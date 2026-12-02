@@ -9,7 +9,7 @@ blocks, otherwise three parts cut at layers 2 and 5. Exits with status 2 if neit
 fits, in which case sign again: signing is randomised and gives other block counts.
 
 Writes DIR/partN.json with the entry point, its calldata and its block count. The
-segment logic is that of ../scripts/segments.py; this script only drops the public key,
+segment logic is that of segments.py; this script only drops the public key,
 which the account already stores, and passes the transaction hash to the last part.
 """
 import argparse
@@ -20,10 +20,9 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SEGMENTS = os.path.join(HERE, "..", "..", "scripts", "segments.py")
+SEGMENTS = os.path.join(HERE, "segments.py")
 PLANS = ("3", "2,5")
 PK_FELTS = 9  # span length and eight words
-NAMES = {"attest_lower": "verify_lower", "attest_middle": "verify_middle", "attest_upper": "verify_upper"}
 
 
 def cut(pub, msg, sig, cuts):
@@ -60,7 +59,7 @@ def main():
     for n, segment in enumerate(segments):
         calldata = segment["calldata"][PK_FELTS:]
         assert int(calldata[0], 16) == int(args.msg_hex, 16)
-        name = NAMES[segment["selector_name"]]
+        name = segment["selector_name"]
         if name == "verify_upper":
             calldata[0] = hex(int(args.tx_hash, 16))
         doc = {

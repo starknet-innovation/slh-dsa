@@ -3,8 +3,9 @@ use slh_dsa_plain_account::{
     ISlhDsaPlainAccountSafeDispatcher, ISlhDsaPlainAccountSafeDispatcherTrait, outside_message,
     tx_message,
 };
-use slh_dsa_snip36::slh_dsa::{
-    Checkpoint, lower_sig_words, middle_sig_words, upper_sig_words, verify_lower, verify_middle,
+use slh_dsa_plain_account::slh_dsa::{
+    Checkpoint, lower_sig_words, middle_sig_words, upper_sig_words, verify, verify_lower,
+    verify_middle, verify_upper,
 };
 use snforge_std::{
     ContractClassTrait, DeclareResultTrait, declare, start_cheat_caller_address,
@@ -516,4 +517,34 @@ fn refund_is_changed_by_the_account_only() {
     account.set_refund(5);
     let (_, amount) = account.get_refund();
     assert_eq!(amount, 5);
+}
+
+// ---- the verifier by itself ----
+
+#[test]
+fn verifier_accepts_the_openssl_signatures() {
+    assert!(verify(fixture_tx::pk().span(), fixture_tx::MSG, fixture_tx::sig().span()));
+    assert!(
+        verify(fixture_outside::pk().span(), fixture_outside::MSG, fixture_outside::sig().span()),
+    );
+}
+
+#[test]
+fn verifier_rejects_changes() {
+    let pk = fixture_tx::pk().span();
+    let sig = fixture_tx::sig().span();
+    assert!(!verify(pk, fixture_tx::MSG + 1, sig));
+    assert!(!verify(pk, fixture_tx::MSG, flipped(sig, 0)));
+    assert!(!verify(pk, fixture_tx::MSG, flipped(sig, sig.len() - 1)));
+    assert!(!verify(flipped(pk, 7), fixture_tx::MSG, sig));
+    assert!(!verify(pk, fixture_tx::MSG, sig.slice(0, sig.len() - 1)));
+}
+
+#[test]
+fn halves_compose_to_the_whole() {
+    let pk = fixture_tx::pk().span();
+    let sig = fixture_tx::sig();
+    assert!(verify_upper(pk, tx_checkpoint(), upper(@sig)));
+    let top = verify_lower(pk, fixture_tx::MSG, sig.span(), 7).unwrap();
+    assert!(top.layer == 7 && verify_upper(pk, top, array![].span()));
 }

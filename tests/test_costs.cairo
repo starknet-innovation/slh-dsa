@@ -3,7 +3,7 @@
 //! `scripts/measure.sh` runs them and prints the differences.
 
 use slh_dsa_plain_account::ISlhDsaPlainAccountDispatcherTrait;
-use slh_dsa_snip36::slh_dsa::{lower_sig_words, verify_lower, verify_middle};
+use slh_dsa_plain_account::slh_dsa::{lower_sig_words, verify_lower, verify_middle};
 use snforge_std::start_cheat_caller_address;
 use crate::test_account::{
     SPLIT, TX_HASH, approve, as_transaction, calls, lower, outside_checkpoint, part, setup,

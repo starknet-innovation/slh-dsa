@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cut one SLH-DSA-SHA2-128s verification into chained segments for `src/split.cairo`.
+"""Cut one SLH-DSA-SHA2-128s verification into chained segments.
 
 Usage: segments.py PUB_DER MSG_HEX SIG_BIN [--cuts 1,3,5] --out DIR
 
@@ -112,14 +112,14 @@ def main():
         first, last = n == 0, until == D
         if first:
             used += fors_blocks
-            name = "attest_lower"
+            name = "verify_lower"
             part = sig[:LOWER_FIXED_BYTES + until * LAYER_BYTES]
             calldata = pk_span + [hx(msg_int)] + span(part) + [hx(until)]
         else:
             used += 1  # each later segment recomputes the PK.seed block
             part = sig[LOWER_FIXED_BYTES + start * LAYER_BYTES:LOWER_FIXED_BYTES + until * LAYER_BYTES]
             calldata = pk_span + [hx(msg_int)] + checkpoint_felts(entry) + span(part)
-            name = "attest_upper" if last else "attest_middle"
+            name = "verify_upper" if last else "verify_middle"
             if not last:
                 calldata.append(hx(until))
         if last:
@@ -131,9 +131,8 @@ def main():
             "sha256_blocks": used,
             "layers": [start, until],
             "from_checkpoint": None if first else entry,
-            # Inputs of split.cairo::checkpoint_key for the checkpoint this segment emits;
-            # pk_hash is Poseidon over pk_words. Null for the last segment, which emits the
-            # [pk_hash, msg] attestation instead.
+            # Inputs of `checkpoint_key` for the checkpoint this segment reaches; pk_hash is
+            # Poseidon over pk_words. Null for the last segment, which ends at PK.root.
             "checkpoint_key_inputs": None if last else {
                 "pk_words": [hx(x) for x in ref.words(pk)], "msg": hx(msg_int),
                 "layer": cp["layer"], "tree": hx(cp["tree"]), "leaf": cp["leaf"],

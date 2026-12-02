@@ -1,4 +1,0 @@
-{"status":"compiling","message":"slh_dsa_plain_account v0.1.0 (/Users/adrienlacombe/ws/slh-dsa/slh-dsa-snip-36/plain/Scarb.toml)"}
-{"status":"finished","message":"`release` profile target(s) in 0 seconds"}
-{"class_hash":"0x06e50686bac2ed120349cf9c9d91494eb5aeec017476ebcf7730eb107a5979bb","command":"declare","transaction_hash":"0x079c737ce15fd0522b4d2ce2ad1486a70d1771b54d1a8c6e42dc89504635585a","type":"response"}
-{"links":"class: https://sepolia.voyager.online/class/0x06e50686bac2ed120349cf9c9d91494eb5aeec017476ebcf7730eb107a5979bb\ntransaction: https://sepolia.voyager.online/tx/0x079c737ce15fd0522b4d2ce2ad1486a70d1771b54d1a8c6e42dc89504635585a\n","title":"declaration","type":"notification"}
