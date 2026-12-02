@@ -1,0 +1,17 @@
+{
+ "error": {
+  "code": 41,
+  "data": {
+   "execution_error": {
+    "class_hash": "0x6e50686bac2ed120349cf9c9d91494eb5aeec017476ebcf7730eb107a5979bb",
+    "contract_address": "0x12045f9e79e6cc7b853a6a0b22d2f14f2d1929b2d29962ed64a152fe33cf9a6",
+    "error": "0x5472616e73616374696f6e206e6f7420617070726f766564 ('Transaction not approved')",
+    "selector": "0x162da33a4585851fe8d3af3c2a9c60b557814e221e0d4f30ff0b2189d9c7775"
+   },
+   "transaction_index": 0
+  },
+  "message": "Transaction execution error"
+ },
+ "id": 1,
+ "jsonrpc": "2.0"
+}

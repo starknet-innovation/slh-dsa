@@ -1,0 +1,9 @@
+{
+  "name": "slh-dsa-plain-driver",
+  "private": true,
+  "type": "module",
+  "description": "Builds the plain account's transaction and the message its SLH-DSA key signs.",
+  "dependencies": {
+    "@scure/starknet": "2.4.0"
+  }
+}

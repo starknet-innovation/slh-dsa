@@ -77,6 +77,7 @@ The run used the cuts 1, 3 and 5: FORS with layer 0, then two layers per segment
 | `src/split.cairo` | `SlhDsaSplitVerifier`: the segment entry points and the checkpoint registry |
 | `src/verifier.cairo` | Single-call verifier, kept for measurement; too large to prove |
 | `account/` | `SlhDsaProofAccount`: checks the attestation in `__validate__` |
+| `plain/` | `SlhDsaPlainAccount`: the same signature verified on-chain without proofs, in two transactions; see [`plain/README.md`](plain/README.md) |
 | `executor/` | `SlhDsaVirtualExecutor`: keyless sender of the virtual transactions |
 | `scripts/ref_verify.py` | Python reference verifier; also writes the Cairo fixture |
 | `scripts/segments.py` | Cuts a signature into segment calldata |

@@ -1,0 +1,7 @@
+Overall Fee:          37334754090635005572 Fri (~37.3348 STRK)
+L1 Gas Consumed:      0
+L1 Gas Price:         63645503041024
+L2 Gas Consumed:      1117787102
+L2 Gas Price:         33377583918
+L1 Data Gas Consumed: 416
+L1 Data Gas Price:    61830026855721

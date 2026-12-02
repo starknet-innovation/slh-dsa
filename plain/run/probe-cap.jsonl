@@ -1,0 +1,7 @@
+{"sha256_blocks": 998, "l2_gas": 959544107}
+{"sha256_blocks": 1148, "l2_gas": 1100921882}
+{"sha256_blocks": 1197, "l2_gas": 1149818868}
+{"sha256_blocks": 1227, "l2_gas": 1178094203}
+{"sha256_blocks": 1257, "l2_gas": 1206368878}
+{"sha256_blocks": 1287, "error": "{\"code\": -32603, \"message\": \"Internal error\"}"}
+{"sha256_blocks": 1317, "error": "{\"code\": -32603, \"message\": \"Internal error\"}"}

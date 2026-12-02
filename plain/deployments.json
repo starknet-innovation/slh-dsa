@@ -1,0 +1,181 @@
+{
+ "note": "Experimental and unaudited. Sepolia only.",
+ "network": "SN_SEPOLIA",
+ "starknet_version": "0.14.4",
+ "date": "2026-12-02",
+ "toolchain": {
+  "scarb": "2.22.0",
+  "sierra": "1.10.0",
+  "starknet_foundry": "0.65.0"
+ },
+ "rpc": "https://sepolia.nodes.starknet.org/pathfinder/rpc/v0_10",
+ "l2_gas_price_fri": 33377583918,
+ "class": {
+  "name": "SlhDsaPlainAccount",
+  "class_hash": "0x06e50686bac2ed120349cf9c9d91494eb5aeec017476ebcf7730eb107a5979bb",
+  "casm_bytecode_felts": 14545,
+  "declare": {
+   "tx": "0x079c737ce15fd0522b4d2ce2ad1486a70d1771b54d1a8c6e42dc89504635585a",
+   "block": 19029779,
+   "status": "SUCCEEDED",
+   "l2_gas": 860390080,
+   "l1_data_gas": 192,
+   "fee_strk": 28.729261523684215,
+   "sender": "0x2d7b50ded639d1347ae65240be703664990b49e894ca9276663f4d972a4dd30"
+  }
+ },
+ "account": {
+  "address": "0x012045f9e79e6cc7b853a6a0b22d2f14f2d1929b2d29962ed64a152fe33cf9a6",
+  "public_key_words": [
+   "0x399337af",
+   "0xfb42e4af",
+   "0x96b1e3a3",
+   "0xe2d715a4",
+   "0x42e15697",
+   "0x4c3178a5",
+   "0x7093592c",
+   "0x1e50eb95"
+  ],
+  "fee_token": "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+  "refund_fri": "1000000000000000000",
+  "deploy": {
+   "tx": "0x0304e353258ecc043888e7aa87d9fc7e8a781bf327d8257840d8c9994cac2aaf",
+   "block": 19029824,
+   "status": "SUCCEEDED",
+   "l2_gas": 3833360,
+   "l1_data_gas": 704,
+   "fee_strk": 0.17215988752322778,
+   "sender": "0x2d7b50ded639d1347ae65240be703664990b49e894ca9276663f4d972a4dd30",
+   "via": "UDC, salt 0x1"
+  },
+  "funding": {
+   "sender": "0x2d7b50ded639d1347ae65240be703664990b49e894ca9276663f4d972a4dd30",
+   "relayer_80_strk": {
+    "tx": "0x06a8dd99a9247383800e9504d14eaf56a697aaa9e36756edb0ccb2689c1b998a",
+    "block": 19030414,
+    "fee_strk": 0.06063536766666086
+   },
+   "account_3_strk": {
+    "tx": "0x02562ca9c73b5cec4517f424744d6aad33a0844f2c0a0c1ca6d1ec64e07b8f9a",
+    "block": 19030416,
+    "fee_strk": 0.07610772331845031
+   }
+  }
+ },
+ "relayer": {
+  "address": "0x66fb4e0de0cc19a658c014bcc6e15d26e3dc1d53357b7762b0ffe12dedf8573",
+  "class_hash": "0x73414441639dcd11d1846f287650a00c60c416b9d3ba45d31c651672125b2c2",
+  "class_sierra_version": "1.7.0",
+  "note": "The sender's class decides how the whole transaction is metered. See sender_class_comparison."
+ },
+ "end_to_end_run": {
+  "tx_hash_signed": "0x4b3ccceac12c01f35e232a91544c087f18bae27fb81f5c3955e9466de86c96b",
+  "message_signed": "0x1a297144160aad20e8e9b53207978a90a69e6bb5296db6c1877b9f8bcc83081",
+  "signature_sha256_blocks": 2304,
+  "part_1": {
+   "tx": "0x015f25ac2aaa42092127c4d3ec01dc0e0cbb03843b47d13c23d5e9a8fab9acbd",
+   "block": 19031147,
+   "status": "SUCCEEDED",
+   "l2_gas": 988285945,
+   "l1_data_gas": 288,
+   "fee_strk": 33.00437582691092,
+   "function": "verify_lower",
+   "layers": "message hash, FORS, layers 0-2",
+   "sha256_blocks": 1133,
+   "calldata_felts": 1263,
+   "dry_run_l2_gas": 1087115331
+  },
+  "part_2": {
+   "tx": "0x06d1be1ef6a7894eb7d19e475e6c6aa6244283e25961876ed13d93dea6682f08",
+   "block": 19031156,
+   "status": "SUCCEEDED",
+   "l2_gas": 1016169373,
+   "l1_data_gas": 416,
+   "fee_strk": 33.94299981338092,
+   "function": "verify_upper",
+   "layers": "layers 3-6",
+   "sha256_blocks": 1172,
+   "calldata_felts": 713,
+   "dry_run_l2_gas": 1117787102,
+   "refund_paid_strk": 1.0
+  },
+  "account_tx": {
+   "tx": "0x4b3ccceac12c01f35e232a91544c087f18bae27fb81f5c3955e9466de86c96b",
+   "block": 19031166,
+   "status": "SUCCEEDED",
+   "l2_gas": 1274343,
+   "l1_data_gas": 192,
+   "fee_strk": 0.0544058555791143,
+   "signature": [],
+   "nonce": "0x0",
+   "call": "STRK.transfer(0x2d7b50\u20264dd30, 0.001 STRK)",
+   "resource_bounds": {
+    "l1_gas": {
+     "max_amount": "0x0",
+     "max_price_per_unit": "0x73b395f61a48"
+    },
+    "l2_gas": {
+     "max_amount": "0x2dc6c0",
+     "max_price_per_unit": "0xf870165d0"
+    },
+    "l1_data_gas": {
+     "max_amount": "0x200",
+     "max_price_per_unit": "0x76785a6b9caa"
+    }
+   }
+  },
+  "totals": {
+   "l2_gas": 2005729661,
+   "fee_strk": 67.00178149587097,
+   "seconds_from_part_1_block_to_account_tx_block": 32,
+   "blocks_spanned": 20
+  },
+  "negative_check": "Before sending, starknet_estimateFee of the same transaction with the amount changed by 1 failed in __validate__ with 'Transaction not approved'. Nothing was sent for it."
+ },
+ "sender_class_comparison": {
+  "what": "Fee estimates (nothing sent) of one verify_lower call with 1,043 SHA-256 blocks, by sender",
+  "sierra_1_6_0_sender": {
+   "address": "0x2d7b50ded639d1347ae65240be703664990b49e894ca9276663f4d972a4dd30",
+   "estimated_l2_gas": 7449769040,
+   "estimated_fee_strk": 248.67
+  },
+  "sierra_1_7_0_sender": {
+   "address": "0x66fb4e0de0cc19a658c014bcc6e15d26e3dc1d53357b7762b0ffe12dedf8573",
+   "estimated_l2_gas": 1001957550,
+   "estimated_fee_strk": 33.46
+  }
+ },
+ "capacity_probe": {
+  "what": "starknet_estimateFee (SKIP_VALIDATE, nothing sent) of verify_lower calls of growing size from the relayer; scripts/probe_cap.py. Estimates run about 10% above the gas later charged.",
+  "results": [
+   {
+    "sha256_blocks": 998,
+    "l2_gas": 959544107
+   },
+   {
+    "sha256_blocks": 1148,
+    "l2_gas": 1100921882
+   },
+   {
+    "sha256_blocks": 1197,
+    "l2_gas": 1149818868
+   },
+   {
+    "sha256_blocks": 1227,
+    "l2_gas": 1178094203
+   },
+   {
+    "sha256_blocks": 1257,
+    "l2_gas": 1206368878
+   },
+   {
+    "sha256_blocks": 1287,
+    "error": "{\"code\": -32603, \"message\": \"Internal error\"}"
+   },
+   {
+    "sha256_blocks": 1317,
+    "error": "{\"code\": -32603, \"message\": \"Internal error\"}"
+   }
+  ]
+ }
+}

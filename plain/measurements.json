@@ -1,0 +1,42 @@
+{
+ "execute": {
+  "sierra_gas": 386580,
+  "steps": 3814,
+  "sha256_blocks": 0
+ },
+ "lower": {
+  "sierra_gas": 903658040,
+  "steps": 2182366,
+  "sha256_blocks": 1043
+ },
+ "outside": {
+  "sierra_gas": 998781476,
+  "steps": 2389245,
+  "sha256_blocks": 1157
+ },
+ "three_way_1": {
+  "sierra_gas": 628804685,
+  "steps": 1528578,
+  "sha256_blocks": 724
+ },
+ "three_way_2": {
+  "sierra_gas": 710144925,
+  "steps": 1696328,
+  "sha256_blocks": 823
+ },
+ "three_way_3": {
+  "sierra_gas": 525913923,
+  "steps": 1259419,
+  "sha256_blocks": 609
+ },
+ "upper": {
+  "sierra_gas": 959943438,
+  "steps": 2296141,
+  "sha256_blocks": 1112
+ },
+ "validate": {
+  "sierra_gas": 186653,
+  "steps": 1779,
+  "sha256_blocks": 0
+ }
+}

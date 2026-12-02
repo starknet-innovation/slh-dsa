@@ -11,6 +11,9 @@ starknet = "2.18.0"
 snforge_std = "0.65.0"
 assert_macros = "2.18.0"
 
+# Lets plain/ reuse the verifier as a library; the contracts below are unchanged.
+[lib]
+
 [[target.starknet-contract]]
 sierra = true
 casm = true
