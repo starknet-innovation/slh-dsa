@@ -30,10 +30,12 @@ amount changed by one unit failed in `__validate__` with `Transaction not approv
 
 All hashes, gas figures and fees are in [`deployments.json`](deployments.json).
 
-The class used in the run (`0x06e50686…5979bb`) was built before the verifier module
-was moved into this package. This source compiles to the same CASM bytecode and entry
-points, but to another class hash (`0x03e460dc…5e21e3`), because type paths in the ABI
-changed. That second class has not been declared on-chain.
+The class used in the run (`0x06e50686…5979bb`) was built from an earlier version of
+this source. That version stored one refund amount in the account, signed messages with
+no expiry, and used the `…_V1` domain tags. The current source signs the refund and the
+expiry with each message (see *What the key signs*). It has not been declared or run
+on-chain; everything in this section, in `run/` and in `deployments.json` describes the
+earlier class.
 
 ## Measured cost
 
@@ -41,26 +43,26 @@ Local figures come from `python3 scripts/measure.py` (Scarb 2.22.0, Starknet Fou
 0.65.0), which runs `snforge test test_costs --detailed-resources` with
 `--tracked-resource sierra-gas` and then `cairo-steps`, and subtracts a baseline test
 from each measured test. They are the cost of one contract call, without the sending
-account's own overhead. They are for the two test signatures in `vectors/`; the cost
-follows the number of SHA-256 blocks, which varies per signature.
+account's own overhead. They are for the test signatures in `vectors/` and the current
+source; the cost follows the number of SHA-256 blocks, which varies per signature.
 
 | Call | Sierra gas | Cairo steps | SHA-256 blocks |
 |---|--:|--:|--:|
-| `verify_lower`, cut at layer 3 | 903,658,040 | 2,182,366 | 1,043 |
-| `verify_upper`, layers 3 to 6 | 959,943,438 | 2,296,141 | 1,112 |
-| **Both parts** | **1,863,601,478** | **4,478,507** | 2,155 |
-| `__validate__` of the account transaction | 186,653 | 1,779 | 0 |
+| `verify_lower`, cut at layer 3 | 967,889,435 | 2,332,547 | 1,118 |
+| `verify_upper`, layers 3 to 6 | 972,757,645 | 2,325,834 | 1,127 |
+| **Both parts** | **1,940,647,080** | **4,658,381** | 2,245 |
+| `__validate__` of the account transaction | 164,080 | 1,568 | 0 |
 | `__execute__` with one call | 386,580 | 3,814 | 0 |
-| `execute_from_outside`, layers 3 to 6 and one call | 998,781,476 | 2,389,245 | 1,157 |
-| Three-way split, part 1 (cut at 2) | 628,804,685 | 1,528,578 | 724 |
-| Three-way split, part 2 (layers 2 to 4) | 710,144,925 | 1,696,328 | 823 |
-| Three-way split, part 3 (layers 5 to 6) | 525,913,923 | 1,259,419 | 609 |
+| `execute_from_outside`, layers 3 to 6 and one call | 908,784,214 | 2,178,299 | 1,052 |
+| Three-way split, part 1 (cut at 2) | 744,446,080 | 1,799,118 | 859 |
+| Three-way split, part 2 (layers 2 to 4) | 722,966,220 | 1,726,149 | 838 |
+| Three-way split, part 3 (layers 5 to 6) | 474,465,305 | 1,138,660 | 549 |
 
 That is about 865,000 gas per SHA-256 block. The limits, read from the sequencer's
 versioned constants for 0.14.3, 0.14.4 and 0.14.5 (Sepolia ran 0.14.4 on 2026-12-02),
 are 1,110,000,000 gas and 10,000,000 steps for `__execute__`, and 100,000,000 gas and
 1,000,000 steps for `__validate__`. Each part fits in one `__execute__`; `__validate__`
-uses 0.19% of its gas limit.
+uses 0.16% of its gas limit.
 
 ### On Sepolia
 
@@ -101,36 +103,61 @@ is a larger class (14,545 CASM felts, limit 81,920), declared once for all accou
 
 1. Anyone calls `verify_lower(msg, sig, split)`. It hashes the message, checks FORS and
    the first `split` hypertree layers, and stores a key that commits to the checkpoint.
-2. Anyone calls `verify_upper(tx_hash, from, sig)`. It recomputes the message from the
-   transaction hash, requires the checkpoint, climbs to PK.root, marks the message as
-   approved and pays the caller the configured refund.
-3. The account's own transaction carries an empty signature. `__validate__` recomputes
-   the message from its transaction hash and reads the approval. Anyone can broadcast
-   it, since it needs no signature.
+2. The signed caller, or anyone if none was signed, calls `verify_upper(tx_hash, caller,
+   execute_before, refund, from, sig)`. It recomputes the message from these four
+   values, requires the checkpoint, climbs to PK.root, approves the transaction hash
+   until `execute_before` and pays the caller the signed refund.
+3. The account's own transaction carries an empty signature. `__validate__` reads the
+   approval of its transaction hash and checks that it has not expired. Anyone can
+   broadcast it, since it needs no signature.
 
-**Two transactions**: `execute_from_outside(nonce, calls, from, sig)` replaces steps 2
-and 3. It verifies the upper part and runs the calls at once. The sender of that
-transaction pays, so there is no account transaction and no fee bound to sign.
+**Two transactions**: `execute_from_outside(outside, from, sig)` replaces steps 2 and 3.
+`outside` holds the calls, the outside nonce, the refund, a validity window and the
+address allowed to send it. The call verifies the upper part and runs the calls at once.
+The sender of that transaction pays, so there is no account transaction and no fee
+bound to sign.
 
 Both were built and measured. The merged form saves one small transaction (about 0.6
-million gas of 1,864 million), so the saving is latency and simplicity, not cost. Its
+million gas of 1,941 million), so the saving is latency and simplicity, not cost. Its
 price is headroom: the upper part and the calls share one 1.11 billion gas limit, which
-left about 110 million gas for the calls with the test signature. The Sepolia run used
+left about 200 million gas for the calls with the test signature. The Sepolia run used
 the three-transaction form because the task asked for an account transaction with an
 empty signature.
 
 ### What the key signs
 
-- **Transaction flow**: `Poseidon('SLH_DSA_PLAIN_TX_V1', chain_id, account, tx_hash)`.
-  The real transaction hash binds the sender, chain, nonce, calldata, tip, resource
-  bounds, paymaster data, data-availability modes and account deployment data. The
-  wrapper adds the domain tag, and the chain and account a second time. It is needed
-  because an approval pays a refund: with a bare hash, a signature could be completed
-  in another account that uses the same key, or at the same address on another chain,
-  and paid there.
-- **Outside flow**: `Poseidon('SLH_DSA_PLAIN_OUTSIDE_V1', chain_id, account, nonce,
-  Poseidon(calls))`, where `nonce` is the account's own outside nonce. It binds no fee
-  field, no deadline and no particular sender.
+- **Transaction flow**: `Poseidon('SLH_DSA_PLAIN_TX_V2', chain_id, account, tx_hash,
+  caller, execute_before, refund.low, refund.high)`, where `caller` is the only address
+  allowed to send the last part, or zero for anyone. The real transaction hash binds the sender,
+  chain, nonce, calldata, tip, resource bounds, paymaster data, data-availability modes
+  and account deployment data. The wrapper adds the domain tag, the chain and account a
+  second time, and the terms of the approval. The chain and account are needed because
+  an approval pays a refund: with a bare hash, a signature could be completed in another
+  account that uses the same key, or at the same address on another chain, and paid
+  there.
+- **Outside flow**: `Poseidon('SLH_DSA_PLAIN_OUTSIDE_V2', chain_id, account, caller,
+  nonce, execute_after, execute_before, refund.low, refund.high, Poseidon(calls))`,
+  where `nonce` is the account's own outside nonce and `caller` has the same meaning.
+  It binds no fee field.
+
+**The terms are signed, not stored.**
+
+- `refund` is what the account pays, in its fee token, to whoever sends the last part.
+  The account stores no refund amount. An earlier version did, and changed it by
+  self-call only: a refund the account could not pay then blocked every last part,
+  including the one that would have lowered it. Now a refund that cannot be paid blocks
+  one signature, and the owner signs again with another amount.
+- `caller` is the relayer the owner signs for. The first parts can be sent by anyone,
+  since they prove nothing and pay nothing. The last part, which pays the refund, is
+  refused from any other address, and naming another address changes the message. A
+  zero `caller` leaves the last part open to anyone.
+- `execute_before` is the block timestamp from which the signature is dead. The last
+  part refuses an expired signature and pays nothing for it. In the transaction flow
+  `__validate__` refuses the account transaction from that time on; in the outside flow
+  the calls run only while `execute_after <= timestamp < execute_before`.
+- During validation a sequencer may round the block timestamp down (to the hour, as far
+  as is known; this was not checked against the sequencer code), so an approved
+  transaction can stay valid for that long after `execute_before`.
 
 The message is signed as its 32-byte big-endian encoding, pure mode, empty context.
 
@@ -146,8 +173,11 @@ The message is signed as its 32-byte big-endian encoding, pure mode, empty conte
   own nonce, which must match and then increases.
 - **Between the flows.** The two messages have different domain tags, and each last
   part recomputes its own, so a signature made for one flow cannot finish the other.
-- **Same signature again.** Approvals are never cleared, and all parts refuse an
-  approved message, so a signature is paid for once.
+- **Same signature again.** Approvals are never cleared and are kept per transaction
+  hash, so the last part refuses a transaction that was approved before, by this
+  signature or by another one with other terms. A transaction is paid for once.
+- **By someone else.** A last part signed for one `caller` is refused from any other
+  address, in both flows. The account transaction itself can be broadcast by anyone.
 
 ### Signatures that do not fit
 
@@ -167,9 +197,9 @@ The account cannot pay for the verification transactions: `__validate__` cannot 
 the signature, so anyone could make it pay for garbage.
 
 What is implemented: **a relayer pays, and the account refunds it on success.** The
-refund is a fixed amount of the fee token, set at deployment and changed only by the
-account itself. It is paid to the caller of the last part, after the signature has been
-verified and at most once per signature. Garbage costs the account nothing. A relayer
+refund is an amount of the account's fee token that the key signs with each message.
+The fee token is set at deployment. The refund is paid to the caller of the last part,
+after the signature has been verified and at most once per signature. Garbage costs the account nothing. A relayer
 runs the full verification off-chain first (`scripts/ref_verify.py` does it in
 milliseconds), so garbage costs the relayer nothing either. The relayer holds no
 authority over the account.
@@ -179,21 +209,26 @@ Weaknesses:
 - **The account depends on someone else to transact.** If no relayer serves it, it is
   stuck. Any funded account can relay, including the owner's own classical account,
   but then the fee payer is not post-quantum.
-- **The refund is a fixed amount**, not the real cost. If gas prices rise above it,
-  relaying is a loss and stops. If they fall, the account overpays.
-- **The first part is never refunded to its sender.** Whoever sends the last part gets
-  the whole refund. Someone who watches the first part land can send the last part
-  first and collect. The honest relayer then loses the fee of the first part, about
-  half the total.
+- **The refund is fixed at signing**, not the real cost. If gas prices rise above it
+  before the parts land, relaying is a loss and stops; the owner signs again with a
+  higher amount. If they fall, the account overpays.
+- **The refund goes to whoever sends the last part**, never to the sender of an earlier
+  one. If the owner signs for one `caller`, only that relayer can send it. If the owner
+  signs for anyone (`caller` zero), someone who watches the first part land can send
+  the last part first and collect; the honest relayer then loses the fee of the first
+  part, about half the total. A relayer should refuse signatures that do not name it.
+- **Naming a relayer ties the signature to it.** If that relayer stops, the signature is
+  useless and the owner signs again for another one.
 - **A failed refund reverts the last part.** If the account lacks the balance, the
   relayer pays for about 960 million gas and gets nothing. Relayers must check first.
+  The account itself is not blocked: the owner signs again with a refund it can pay.
 - **In the outside flow the relayer also bears the calls.** If they revert, the whole
   transaction reverts and the nonce is not consumed.
 
 ## Tests
 
 ```bash
-snforge test                  # 36 tests: 20 behaviour, 16 cost measurement
+snforge test                  # 40 tests: 24 behaviour, 16 cost measurement
 python3 scripts/measure.py    # the table above
 python3 scripts/ref_verify.py vectors/pub.der vectors/tx.msg.bin vectors/tx.sig.bin
 ```
@@ -207,11 +242,17 @@ changed message, key, signature (either part) or checkpoint (node, tree, leaf, l
 the last part before the first; a missing middle part; replay in the same account; replay
 in another account with the same key and on another chain; an approval for another
 transaction hash; a non-empty signature; other transaction versions; a transaction
-signature used for outside execution and the reverse; a wrong outside nonce.
+signature used for outside execution and the reverse; a wrong outside nonce; a changed
+refund, expiry, window or caller; an expired approval, before and after it is given; an
+outside execution too early, too late or from another caller; a last part of the
+transaction flow sent by someone other than the signed caller; a second signature over a
+transaction already approved. One test shows that a refund the fee token refuses blocks
+that signature only, and that a second signature with a zero refund goes through.
 
 The fixtures are real OpenSSL signatures made with a throwaway key; the public key and
-signatures are in `vectors/`, the private key is not kept in the repository. To make a
-new one:
+signatures are in `vectors/`, the private key is not kept. `vectors/run.*` are those of
+the Sepolia run, made with another throwaway key (`vectors/run.pub.der`). To make a new
+one:
 
 ```bash
 openssl genpkey -algorithm SLH-DSA-SHA2-128s -out key.pem
@@ -220,7 +261,9 @@ openssl pkeyutl -sign -inkey key.pem -in msg.bin -out sig.bin
 python3 scripts/ref_verify.py pub.der msg.bin sig.bin --cairo tests/fixture_tx.cairo
 ```
 
-`msg.bin` is the 32-byte big-endian encoding of the signed felt.
+`msg.bin` is the 32-byte big-endian encoding of the signed felt. The three fixtures
+sign the messages asserted in `fixtures_sign_the_messages_the_contract_computes`; if a
+message format changes, all three must be signed again.
 
 ## Layout
 
@@ -230,11 +273,11 @@ python3 scripts/ref_verify.py pub.der msg.bin sig.bin --cairo tests/fixture_tx.c
 | `src/slh_dsa.cairo` | The SLH-DSA-SHA2-128s verifier, whole and in parts |
 | `scripts/ref_verify.py` | Python reference verifier; also writes the Cairo fixtures |
 | `scripts/segments.py`, `scripts/split_stats.py` | Segment calldata and SHA-256 block statistics over real signatures |
-| `tests/` | Behaviour tests, cost tests, mocks and two signature fixtures |
+| `tests/` | Behaviour tests, cost tests, mocks and three signature fixtures |
 | `scripts/measure.py` | Prints the cost table from the cost tests |
 | `scripts/parts.py` | Cuts a signature into the account's calls and checks they fit |
 | `driver/tx.mjs` | Builds the account transaction, its hash and the message to sign |
-| `vectors/` | Public key, messages and signatures of the fixtures and of the run |
+| `vectors/` | Public keys, messages and signatures of the fixtures and of the run |
 | `measurements.json` | Output of `scripts/measure.py --json` |
 | `scripts/probe_cap.py` | Locates the gas limit in SHA-256 blocks with fee estimates |
 | `scripts/estimate.py`, `scripts/receipt.py` | Fee estimate without a signature; receipt as JSON |
@@ -287,8 +330,8 @@ The PR's claim reproduces exactly on its own toolchain. Running it on 2.22.0 nee
 dependency bumps and a trimmed workspace. The PR's verifier accepted a fresh OpenSSL
 signature and rejected it for another message. The cost varies with the signature, as
 for SHA-2: the fixture makes 2,099 Keccak syscalls and the OpenSSL signature 2,189. In
-the same harness SHA2-128s measured 1.80 billion gas, in line with the 1.86 billion
-measured here.
+the same harness SHA2-128s measured 1.80 billion gas, in line with the 1.86 and 1.94
+billion measured here for two different signatures.
 
 About 400 million gas fits in one `__execute__` (limit 1.11 billion) with a wide
 margin. It still does not fit in `__validate__`: the steps would (limit 1,000,000) but
@@ -318,12 +361,15 @@ variant was not built here, and no SHAKE transaction was sent on-chain.
   stop a signature being paid for twice. Checkpoints from abandoned or garbage first
   parts, and from the middle part of a three-way split, also stay. They prove nothing
   and anyone can write them, at the full cost of a first part.
-- **No way to cancel.** An approved transaction stays valid until its nonce is used.
-  A signed outside execution has no deadline and can be completed by anyone until the
-  outside nonce moves.
+- **No way to cancel before the expiry.** An approved transaction stays valid until its
+  nonce is used or `execute_before` passes, with the rounding described under *What the
+  key signs*. A signed outside execution can be completed, by the signed caller or by
+  anyone if none was signed, until its window closes or the outside nonce moves. The
+  owner chooses the window; nothing enforces a short one.
 - **Fee bounds are fixed at signing**, as part of the transaction hash. If prices rise
   above them before the account transaction lands, the verification is wasted and the
-  refund has already been paid.
+  refund has already been paid. The same holds if the approval expires first, or if the
+  nonce was used by another transaction: the last part does not check either.
 - **Wallet simulation.** A query-version transaction is refused, and before approval a
   fee estimate works only with validation skipped.
 - **Missing account features.** No `is_valid_signature` (a view call would cost the
@@ -339,6 +385,9 @@ Not tested:
 - No mainnet run. Mainnet costs above are arithmetic.
 - The three-way split and `execute_from_outside` pass the local tests but were not run
   on Sepolia.
+- The signed refund and expiry pass the local tests but were not run on any network.
+  The expiry check in `__validate__` reads the block timestamp, which was not tried
+  against a sequencer.
 - No transaction was sent near the gas limit; the limit was located with fee estimates.
 - The cause of the higher price from old account classes, and of the 10% gap between
   estimates and receipts, was not traced in the sequencer code.

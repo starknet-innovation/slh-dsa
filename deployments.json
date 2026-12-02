@@ -181,8 +181,9 @@
  },
  "source_vs_deployed_class": {
   "deployed_class_hash": "0x06e50686bac2ed120349cf9c9d91494eb5aeec017476ebcf7730eb107a5979bb",
-  "class_hash_of_this_source": "0x03e460dcc476d69c8ea820a9463398251f37a7588437dc3416065e2a415e21e3",
+  "class_hash_of_source_at_6cfcd9c": "0x03e460dcc476d69c8ea820a9463398251f37a7588437dc3416065e2a415e21e3",
+  "later_changes": "After commit 6cfcd9c the source changed behaviour: the refund and an expiry are signed with each message, and the stored refund and set_refund are gone. The why and checked fields below compare the deployed class with the source at 6cfcd9c only. The current source has not been declared on-chain.",
   "why": "The deployed class was built when the verifier module lived in a separate package. Moving it into this package changed type paths in the ABI and identifiers in the Sierra program, hence the class hash.",
-  "checked": "Compiled both with Scarb 2.22.0: the CASM bytecode and the entry points are identical, and the ABI is identical once the module path is renamed. The class of this source was not declared on-chain."
+  "checked": "Compiled both with Scarb 2.22.0: the CASM bytecode and the entry points are identical, and the ABI is identical once the module path is renamed. That class was not declared on-chain."
  }
 }

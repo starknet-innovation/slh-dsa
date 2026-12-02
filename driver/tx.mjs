@@ -3,7 +3,13 @@
 //
 // node driver/tx.mjs --account 0x.. --to 0x.. --function name --calldata 0x..,0x.. \
 //   --nonce 0x0 --chain SN_SEPOLIA --l2-amount N --l2-price FRI --l1-price FRI \
-//   --l1-data-amount N --l1-data-price FRI --out FILE
+//   --l1-data-amount N --l1-data-price FRI --execute-before UNIX_SECONDS --refund FRI \
+//   --caller 0x.. --out FILE
+//
+// --execute-before is the block timestamp from which the approval is dead, --refund what
+// the account pays whoever sends the last verification part, and --caller the only
+// address allowed to send that part (0x0 for anyone, who can then take the refund from
+// the relayer that paid for the earlier parts). All three are signed.
 //
 // node driver/tx.mjs --check FILE   recomputes the hash of a transaction as returned by
 //   starknet_getTransactionByHash (the JSON-RPC `result`) and compares it.
@@ -36,8 +42,12 @@ export function invokeHash(tx, chain) {
   return poseidonHashMany(fields);
 }
 
-export const txMessage = (chain, account, txHash) =>
-  poseidonHashMany([short("SLH_DSA_PLAIN_TX_V1"), short(chain), BigInt(account), BigInt(txHash)]);
+const LOW = (1n << 128n) - 1n;
+export const txMessage = (chain, account, txHash, caller, executeBefore, refund) =>
+  poseidonHashMany([
+    short("SLH_DSA_PLAIN_TX_V2"), short(chain), BigInt(account), BigInt(txHash),
+    BigInt(caller), BigInt(executeBefore), BigInt(refund) & LOW, BigInt(refund) >> 128n,
+  ]);
 
 const args = {};
 for (let i = 2; i < process.argv.length; i += 2) args[process.argv[i].slice(2)] = process.argv[i + 1];
@@ -49,6 +59,13 @@ if (args.check) {
   process.exit(got === BigInt(tx.transaction_hash) ? 0 : 1);
 }
 
+for (const name of ["account", "to", "function", "nonce", "chain", "execute-before", "refund", "caller", "out"]) {
+  if (args[name] === undefined) throw new Error(`missing --${name}`);
+}
+const executeBefore = BigInt(args["execute-before"]);
+const refund = BigInt(args.refund);
+if (executeBefore <= 0n || executeBefore >= 1n << 64n) throw new Error("--execute-before out of range");
+if (refund < 0n || refund >= 1n << 256n) throw new Error("--refund out of range");
 const inner = (args.calldata ?? "").split(",").filter(Boolean).map(BigInt);
 // Serde of Array<Call> with one call: also the transaction calldata.
 const calls = [1n, BigInt(args.to), selector(args.function), BigInt(inner.length), ...inner];
@@ -65,10 +82,16 @@ const transaction = {
   nonce_data_availability_mode: "L1", fee_data_availability_mode: "L1",
 };
 const txHash = invokeHash(transaction, args.chain);
-const message = txMessage(args.chain, args.account, txHash);
+const message = txMessage(args.chain, args.account, txHash, args.caller, executeBefore, refund);
 const rb = transaction.resource_bounds;
 const maxFee = ["l1_gas", "l2_gas", "l1_data_gas"]
   .reduce((sum, k) => sum + BigInt(rb[k].max_amount) * BigInt(rb[k].max_price_per_unit), 0n);
 await writeFile(args.out, JSON.stringify(
-  { tx_hash: hex(txHash), message: hex(message), max_fee_fri: maxFee.toString(), transaction }, null, 1));
-console.log(`tx_hash ${hex(txHash)}\nmessage ${hex(message)}\nmax fee ${Number(maxFee) / 1e18} STRK`);
+  {
+    tx_hash: hex(txHash), message: hex(message), caller: hex(args.caller),
+    execute_before: executeBefore.toString(),
+    refund_fri: refund.toString(), max_fee_fri: maxFee.toString(), transaction,
+  }, null, 1));
+console.log(
+  `tx_hash ${hex(txHash)}\nmessage ${hex(message)}\nmax fee ${Number(maxFee) / 1e18} STRK\n` +
+  `refund ${Number(refund) / 1e18} STRK to ${BigInt(args.caller) === 0n ? "anyone" : hex(args.caller)}\nexecute before ${new Date(Number(executeBefore) * 1000).toISOString()}`);

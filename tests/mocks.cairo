@@ -1,5 +1,5 @@
-//! Test doubles: a call target that records what it was told, and a token that records
-//! transfers.
+//! Test doubles: a call target that records what it was told, a token that records
+//! transfers, and a token that refuses them.
 
 #[starknet::interface]
 pub trait ITarget<TState> {
@@ -66,5 +66,19 @@ pub mod Token {
         fn sent(self: @ContractState, by: ContractAddress) -> u256 {
             self.sent.read(by)
         }
+    }
+}
+
+/// A fee token in which the account has no balance: every transfer is refused.
+#[starknet::contract]
+pub mod BrokeToken {
+    use starknet::ContractAddress;
+
+    #[storage]
+    struct Storage {}
+
+    #[external(v0)]
+    fn transfer(ref self: ContractState, recipient: ContractAddress, amount: u256) -> bool {
+        false
     }
 }

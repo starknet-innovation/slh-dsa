@@ -1,27 +1,31 @@
 use slh_dsa_plain_account::{
     ISlhDsaPlainAccountDispatcher, ISlhDsaPlainAccountDispatcherTrait,
-    ISlhDsaPlainAccountSafeDispatcher, ISlhDsaPlainAccountSafeDispatcherTrait, outside_message,
-    tx_message,
+    ISlhDsaPlainAccountSafeDispatcher, ISlhDsaPlainAccountSafeDispatcherTrait, OutsideExecution,
+    outside_message, tx_message,
 };
 use slh_dsa_plain_account::slh_dsa::{
     Checkpoint, lower_sig_words, middle_sig_words, upper_sig_words, verify, verify_lower,
     verify_middle, verify_upper,
 };
 use snforge_std::{
-    ContractClassTrait, DeclareResultTrait, declare, start_cheat_caller_address,
-    start_cheat_chain_id_global, start_cheat_signature_global,
+    ContractClassTrait, DeclareResultTrait, declare, start_cheat_block_timestamp_global,
+    start_cheat_caller_address, start_cheat_chain_id_global, start_cheat_signature_global,
     start_cheat_transaction_hash_global, start_cheat_transaction_version_global,
     stop_cheat_caller_address,
 };
 use starknet::ContractAddress;
 use starknet::account::Call;
 use crate::mocks::{ITargetDispatcher, ITargetDispatcherTrait, ITokenDispatcher, ITokenDispatcherTrait};
-use crate::{fixture_outside, fixture_tx};
+use crate::{fixture_outside, fixture_tx, fixture_tx_free};
 
 pub const SPLIT: u32 = 3;
 pub const TX_HASH: felt252 = 0x7c0ffee;
 const CHAIN: felt252 = 'SN_SEPOLIA';
-const REFUND: u256 = 1000;
+pub const REFUND: u256 = 1000;
+/// The block timestamp of the tests, and the window the fixtures were signed for.
+const NOW: u64 = 1800000000;
+pub const EXECUTE_AFTER: u64 = NOW - 100;
+pub const EXECUTE_BEFORE: u64 = NOW + 3600;
 
 fn account_address() -> ContractAddress {
     0xacc0.try_into().unwrap()
@@ -35,7 +39,7 @@ fn target_address() -> ContractAddress {
 fn token_address() -> ContractAddress {
     0x70ce.try_into().unwrap()
 }
-fn relayer() -> ContractAddress {
+pub fn relayer() -> ContractAddress {
     0x4e1a.try_into().unwrap()
 }
 
@@ -49,17 +53,23 @@ fn u128_of(words: Span<u32>) -> u128 {
 
 fn deploy_account(at: ContractAddress, seed: u128, root: u128) -> ISlhDsaPlainAccountDispatcher {
     let class = declare("SlhDsaPlainAccount").unwrap().contract_class();
-    let mut calldata = array![seed.into(), root.into(), token_address().into()];
-    REFUND.serialize(ref calldata);
+    let calldata = array![seed.into(), root.into(), token_address().into()];
     let (contract_address, _) = class.deploy_at(@calldata, at).unwrap();
+    // The fixtures are signed for the relayer, so it is the default sender of every call.
+    start_cheat_caller_address(contract_address, relayer());
     ISlhDsaPlainAccountDispatcher { contract_address }
 }
 
-/// Deploys the mocks and the account, and pins the chain.
+/// Deploys the mocks and the account, and pins the chain and the time.
 pub fn setup() -> ISlhDsaPlainAccountDispatcher {
+    setup_with_token("Token")
+}
+
+fn setup_with_token(token: ByteArray) -> ISlhDsaPlainAccountDispatcher {
     start_cheat_chain_id_global(CHAIN);
+    start_cheat_block_timestamp_global(NOW);
     declare("Target").unwrap().contract_class().deploy_at(@array![], target_address()).unwrap();
-    declare("Token").unwrap().contract_class().deploy_at(@array![], token_address()).unwrap();
+    declare(token).unwrap().contract_class().deploy_at(@array![], token_address()).unwrap();
     let pk = fixture_tx::pk();
     deploy_account(account_address(), u128_of(pk.span().slice(0, 4)), u128_of(pk.span().slice(4, 4)))
 }
@@ -92,6 +102,23 @@ pub fn calls() -> Array<Call> {
     array![Call { to: target_address(), selector: selector!("set"), calldata: array![42].span() }]
 }
 
+/// The request the outside fixture signs: only the relayer may send its last part.
+pub fn outside() -> OutsideExecution {
+    OutsideExecution {
+        caller: relayer(),
+        nonce: 0,
+        execute_after: EXECUTE_AFTER,
+        execute_before: EXECUTE_BEFORE,
+        refund: REFUND,
+        calls: calls().span(),
+    }
+}
+
+/// Makes the relayer the sender of the calls that follow.
+pub fn as_relayer(account: ISlhDsaPlainAccountDispatcher) {
+    start_cheat_caller_address(account.contract_address, relayer());
+}
+
 /// Makes the calls that follow look like the account's own transaction `hash`.
 pub fn as_transaction(hash: felt252) {
     start_cheat_transaction_hash_global(hash);
@@ -104,7 +131,7 @@ pub fn approve(account: ISlhDsaPlainAccountDispatcher) {
     let sig = fixture_tx::sig();
     start_cheat_caller_address(account.contract_address, relayer());
     account.verify_lower(fixture_tx::MSG, lower(@sig), SPLIT);
-    account.verify_upper(TX_HASH, tx_checkpoint(), upper(@sig));
+    account.verify_upper(TX_HASH, relayer(), EXECUTE_BEFORE, REFUND, tx_checkpoint(), upper(@sig));
     stop_cheat_caller_address(account.contract_address);
 }
 
@@ -133,31 +160,50 @@ fn flipped(words: Span<u32>, position: u32) -> Span<u32> {
 
 #[test]
 fn fixtures_sign_the_messages_the_contract_computes() {
-    assert_eq!(fixture_tx::MSG, tx_message(CHAIN, account_address(), TX_HASH));
-    assert_eq!(fixture_outside::MSG, outside_message(CHAIN, account_address(), 0, calls().span()));
+    let signed = tx_message(CHAIN, account_address(), TX_HASH, relayer(), EXECUTE_BEFORE, REFUND);
+    assert_eq!(fixture_tx::MSG, signed);
+    assert_eq!(fixture_tx_free::MSG, tx_message(CHAIN, account_address(), TX_HASH, relayer(), EXECUTE_BEFORE, 0));
+    assert_eq!(fixture_outside::MSG, outside_message(CHAIN, account_address(), @outside()));
     let account = setup();
-    assert_eq!(account.tx_message(TX_HASH), fixture_tx::MSG);
-    assert_eq!(account.outside_message(0, calls()), fixture_outside::MSG);
+    assert_eq!(account.tx_message(TX_HASH, relayer(), EXECUTE_BEFORE, REFUND), fixture_tx::MSG);
+    assert_eq!(account.outside_message(outside()), fixture_outside::MSG);
     assert_eq!(account.get_public_key(), fixture_tx::pk().span());
-    assert!(fixture_tx::pk() == fixture_outside::pk());
+    assert_eq!(account.get_fee_token(), token_address());
+    assert!(fixture_tx::pk() == fixture_outside::pk() && fixture_tx::pk() == fixture_tx_free::pk());
 }
 
 #[test]
-fn messages_bind_chain_account_and_content() {
-    let base = tx_message(CHAIN, account_address(), TX_HASH);
-    assert!(base != tx_message('SN_MAIN', account_address(), TX_HASH));
-    assert!(base != tx_message(CHAIN, other_account_address(), TX_HASH));
-    assert!(base != tx_message(CHAIN, account_address(), TX_HASH + 1));
+fn messages_bind_every_field() {
+    let account = account_address();
+    let base = tx_message(CHAIN, account, TX_HASH, relayer(), EXECUTE_BEFORE, REFUND);
+    assert!(base != tx_message('SN_MAIN', account, TX_HASH, relayer(), EXECUTE_BEFORE, REFUND));
+    assert!(base != tx_message(CHAIN, other_account_address(), TX_HASH, relayer(), EXECUTE_BEFORE, REFUND));
+    assert!(base != tx_message(CHAIN, account, TX_HASH + 1, relayer(), EXECUTE_BEFORE, REFUND));
+    assert!(base != tx_message(CHAIN, account, TX_HASH, 0.try_into().unwrap(), EXECUTE_BEFORE, REFUND));
+    assert!(base != tx_message(CHAIN, account, TX_HASH, account, EXECUTE_BEFORE, REFUND));
+    assert!(base != tx_message(CHAIN, account, TX_HASH, relayer(), EXECUTE_BEFORE + 1, REFUND));
+    assert!(base != tx_message(CHAIN, account, TX_HASH, relayer(), EXECUTE_BEFORE, REFUND + 1));
+    let high: u256 = REFUND + 0x100000000000000000000000000000000;
+    assert!(base != tx_message(CHAIN, account, TX_HASH, relayer(), EXECUTE_BEFORE, high));
 
-    let base = outside_message(CHAIN, account_address(), 0, calls().span());
-    assert!(base != outside_message('SN_MAIN', account_address(), 0, calls().span()));
-    assert!(base != outside_message(CHAIN, other_account_address(), 0, calls().span()));
-    assert!(base != outside_message(CHAIN, account_address(), 1, calls().span()));
+    let good = outside();
+    let base = outside_message(CHAIN, account, @good);
+    assert!(base != outside_message('SN_MAIN', account, @good));
+    assert!(base != outside_message(CHAIN, other_account_address(), @good));
     let other = array![
         Call { to: target_address(), selector: selector!("set"), calldata: array![43].span() },
     ];
-    assert!(base != outside_message(CHAIN, account_address(), 0, other.span()));
-    assert!(base != tx_message(CHAIN, account_address(), TX_HASH));
+    for changed in array![
+        OutsideExecution { caller: 0.try_into().unwrap(), ..good },
+        OutsideExecution { nonce: 1, ..good },
+        OutsideExecution { execute_after: EXECUTE_AFTER + 1, ..good },
+        OutsideExecution { execute_before: EXECUTE_BEFORE + 1, ..good },
+        OutsideExecution { refund: REFUND + 1, ..good },
+        OutsideExecution { calls: other.span(), ..good },
+    ] {
+        assert!(base != outside_message(CHAIN, account, @changed));
+    }
+    assert!(base != tx_message(CHAIN, account, TX_HASH, relayer(), EXECUTE_BEFORE, REFUND));
 }
 
 // ---- three-transaction flow: lower, upper, account transaction ----
@@ -172,11 +218,11 @@ fn accepts_a_transaction_approved_in_two_parts() {
     start_cheat_caller_address(account.contract_address, relayer());
     account.verify_lower(fixture_tx::MSG, lower(@sig), SPLIT);
     assert!(account.has_checkpoint(fixture_tx::MSG, tx_checkpoint()));
-    assert!(!account.is_approved(fixture_tx::MSG));
+    assert!(account.approved_until(TX_HASH) == 0);
     assert_eq!(token.received(relayer()), 0);
 
-    account.verify_upper(TX_HASH, tx_checkpoint(), upper(@sig));
-    assert!(account.is_approved(fixture_tx::MSG));
+    account.verify_upper(TX_HASH, relayer(), EXECUTE_BEFORE, REFUND, tx_checkpoint(), upper(@sig));
+    assert!(account.approved_until(TX_HASH) == EXECUTE_BEFORE);
     assert!(!account.has_checkpoint(fixture_tx::MSG, tx_checkpoint()));
     assert_eq!(token.received(relayer()), REFUND);
     assert_eq!(token.sent(account.contract_address), REFUND);
@@ -211,11 +257,7 @@ fn validate_rejects_everything_but_the_approved_transaction() {
     as_transaction(TX_HASH + 1);
     assert_err(safe(account).__validate__(calls()), 'Transaction not approved');
 
-    // The same hash on another chain.
     as_transaction(TX_HASH);
-    start_cheat_chain_id_global('SN_MAIN');
-    assert_err(safe(account).__validate__(calls()), 'Transaction not approved');
-    start_cheat_chain_id_global(CHAIN);
 
     start_cheat_signature_global(array![1].span());
     assert_err(safe(account).__validate__(calls()), 'Signature must be empty');
@@ -246,7 +288,7 @@ fn upper_rejects_a_missing_or_changed_checkpoint() {
     let good = tx_checkpoint();
 
     // Wrong order: part 2 before part 1.
-    assert_err(safe(account).verify_upper(TX_HASH, good, upper(@sig)), 'Checkpoint not stored');
+    assert_err(safe(account).verify_upper(TX_HASH, relayer(), EXECUTE_BEFORE, REFUND, good, upper(@sig)), 'Checkpoint not stored');
 
     account.verify_lower(fixture_tx::MSG, lower(@sig), SPLIT);
     let mut node = good.node;
@@ -256,12 +298,12 @@ fn upper_rejects_a_missing_or_changed_checkpoint() {
         Checkpoint { leaf: good.leaf ^ 1, ..good }, Checkpoint { layer: good.layer + 1, ..good },
     ] {
         assert_err(
-            safe(account).verify_upper(TX_HASH, changed, upper(@sig)), 'Checkpoint not stored',
+            safe(account).verify_upper(TX_HASH, relayer(), EXECUTE_BEFORE, REFUND, changed, upper(@sig)), 'Checkpoint not stored',
         );
     }
     // The checkpoint belongs to one message.
-    assert_err(safe(account).verify_upper(TX_HASH + 1, good, upper(@sig)), 'Checkpoint not stored');
-    assert!(!account.is_approved(fixture_tx::MSG));
+    assert_err(safe(account).verify_upper(TX_HASH + 1, relayer(), EXECUTE_BEFORE, REFUND, good, upper(@sig)), 'Checkpoint not stored');
+    assert!(account.approved_until(TX_HASH) == 0);
 }
 
 #[test]
@@ -270,14 +312,14 @@ fn rejects_a_changed_message() {
     let account = setup();
     let sig = fixture_tx::sig();
     // The signature was made for TX_HASH; try to use it for TX_HASH + 1.
-    let msg = account.tx_message(TX_HASH + 1);
+    let msg = account.tx_message(TX_HASH + 1, relayer(), EXECUTE_BEFORE, REFUND);
     account.verify_lower(msg, lower(@sig), SPLIT);
     let reached = checkpoint(fixture_tx::pk().span(), msg, @sig);
     assert!(account.has_checkpoint(msg, reached));
     assert_err(
-        safe(account).verify_upper(TX_HASH + 1, reached, upper(@sig)), 'Invalid SLH-DSA signature',
+        safe(account).verify_upper(TX_HASH + 1, relayer(), EXECUTE_BEFORE, REFUND, reached, upper(@sig)), 'Invalid SLH-DSA signature',
     );
-    assert!(!account.is_approved(msg));
+    assert!(account.approved_until(TX_HASH + 1) == 0);
 }
 
 #[test]
@@ -289,12 +331,12 @@ fn rejects_a_changed_signature() {
     // Changed in part 2.
     account.verify_lower(fixture_tx::MSG, lower(@sig), SPLIT);
     assert_err(
-        safe(account).verify_upper(TX_HASH, tx_checkpoint(), flipped(upper(@sig), 100)),
+        safe(account).verify_upper(TX_HASH, relayer(), EXECUTE_BEFORE, REFUND, tx_checkpoint(), flipped(upper(@sig), 100)),
         'Invalid SLH-DSA signature',
     );
     assert_err(
         safe(account)
-            .verify_upper(TX_HASH, tx_checkpoint(), upper(@sig).slice(0, upper(@sig).len() - 1)),
+            .verify_upper(TX_HASH, relayer(), EXECUTE_BEFORE, REFUND, tx_checkpoint(), upper(@sig).slice(0, upper(@sig).len() - 1)),
         'Invalid SLH-DSA signature',
     );
     assert!(account.has_checkpoint(fixture_tx::MSG, tx_checkpoint()));
@@ -306,14 +348,14 @@ fn rejects_a_changed_signature() {
         let reached = verify_lower(fixture_tx::pk().span(), fixture_tx::MSG, bad, SPLIT).unwrap();
         assert!(reached != tx_checkpoint());
         assert_err(
-            safe(account).verify_upper(TX_HASH, reached, upper(@sig)), 'Invalid SLH-DSA signature',
+            safe(account).verify_upper(TX_HASH, relayer(), EXECUTE_BEFORE, REFUND, reached, upper(@sig)), 'Invalid SLH-DSA signature',
         );
     }
     assert_err(
         safe(account).verify_lower(fixture_tx::MSG, lower(@sig).slice(1, 100), SPLIT),
         'Malformed lower part',
     );
-    assert!(!account.is_approved(fixture_tx::MSG));
+    assert!(account.approved_until(TX_HASH) == 0);
 }
 
 #[test]
@@ -331,10 +373,10 @@ fn rejects_a_changed_key() {
     account.verify_lower(fixture_tx::MSG, lower(@sig), SPLIT);
     let reached = checkpoint(stored, fixture_tx::MSG, @sig);
     assert_err(
-        safe(account).verify_upper(TX_HASH, tx_checkpoint(), upper(@sig)), 'Checkpoint not stored',
+        safe(account).verify_upper(TX_HASH, relayer(), EXECUTE_BEFORE, REFUND, tx_checkpoint(), upper(@sig)), 'Checkpoint not stored',
     );
     assert_err(
-        safe(account).verify_upper(TX_HASH, reached, upper(@sig)), 'Invalid SLH-DSA signature',
+        safe(account).verify_upper(TX_HASH, relayer(), EXECUTE_BEFORE, REFUND, reached, upper(@sig)), 'Invalid SLH-DSA signature',
     );
 }
 
@@ -348,11 +390,19 @@ fn rejects_replay_in_the_same_account() {
     assert_eq!(token.received(relayer()), REFUND);
 
     start_cheat_caller_address(account.contract_address, relayer());
+    // The first part proves nothing and is accepted again; the last part is not.
+    account.verify_lower(fixture_tx::MSG, lower(@sig), SPLIT);
     assert_err(
-        safe(account).verify_lower(fixture_tx::MSG, lower(@sig), SPLIT), 'Already approved',
+        safe(account).verify_upper(TX_HASH, relayer(), EXECUTE_BEFORE, REFUND, tx_checkpoint(), upper(@sig)),
+        'Already approved',
     );
+    // Nor is another signature over the same transaction with other terms.
+    let free = fixture_tx_free::sig();
+    account.verify_lower(fixture_tx_free::MSG, lower(@free), SPLIT);
+    let from = checkpoint(fixture_tx_free::pk().span(), fixture_tx_free::MSG, @free);
     assert_err(
-        safe(account).verify_upper(TX_HASH, tx_checkpoint(), upper(@sig)), 'Already approved',
+        safe(account).verify_upper(TX_HASH, relayer(), EXECUTE_BEFORE, 0, from, upper(@free)),
+        'Already approved',
     );
     assert_eq!(token.received(relayer()), REFUND);
 }
@@ -374,15 +424,15 @@ fn rejects_replay_in_another_account_with_the_same_key() {
     twin.verify_lower(fixture_tx::MSG, lower(@sig), SPLIT);
     // The twin recomputes the message with its own address, so the checkpoint is useless.
     assert_err(
-        safe(twin).verify_upper(TX_HASH, tx_checkpoint(), upper(@sig)), 'Checkpoint not stored',
+        safe(twin).verify_upper(TX_HASH, relayer(), EXECUTE_BEFORE, REFUND, tx_checkpoint(), upper(@sig)), 'Checkpoint not stored',
     );
-    assert!(!twin.is_approved(fixture_tx::MSG));
+    assert!(twin.approved_until(TX_HASH) == 0);
     assert_eq!(token.sent(twin.contract_address), 0);
 
     // On another chain the account recomputes a different message too.
     start_cheat_chain_id_global('SN_MAIN');
     assert_err(
-        safe(twin).verify_upper(TX_HASH, tx_checkpoint(), upper(@sig)), 'Checkpoint not stored',
+        safe(twin).verify_upper(TX_HASH, relayer(), EXECUTE_BEFORE, REFUND, tx_checkpoint(), upper(@sig)), 'Checkpoint not stored',
     );
 }
 
@@ -414,15 +464,15 @@ fn accepts_a_three_way_split() {
     assert!(account.has_checkpoint(fixture_tx::MSG, first));
     // Skipping the middle part.
     assert_err(
-        safe(account).verify_upper(TX_HASH, second, part(@sig, 5, 7)), 'Checkpoint not stored',
+        safe(account).verify_upper(TX_HASH, relayer(), EXECUTE_BEFORE, REFUND, second, part(@sig, 5, 7)), 'Checkpoint not stored',
     );
     assert_err(
-        safe(account).verify_upper(TX_HASH, first, part(@sig, 5, 7)), 'Invalid SLH-DSA signature',
+        safe(account).verify_upper(TX_HASH, relayer(), EXECUTE_BEFORE, REFUND, first, part(@sig, 5, 7)), 'Invalid SLH-DSA signature',
     );
 
     account.verify_middle(fixture_tx::MSG, first, part(@sig, 2, 5), 5);
-    account.verify_upper(TX_HASH, second, part(@sig, 5, 7));
-    assert!(account.is_approved(fixture_tx::MSG));
+    account.verify_upper(TX_HASH, relayer(), EXECUTE_BEFORE, REFUND, second, part(@sig, 5, 7));
+    assert!(account.approved_until(TX_HASH) == EXECUTE_BEFORE);
 }
 
 // ---- two-transaction flow: lower, then upper merged with execution ----
@@ -434,9 +484,9 @@ fn executes_from_outside_in_two_parts() {
     let target = ITargetDispatcher { contract_address: target_address() };
     let sig = fixture_outside::sig();
 
-    start_cheat_caller_address(account.contract_address, relayer());
+    as_relayer(account);
     account.verify_lower(fixture_outside::MSG, lower(@sig), SPLIT);
-    account.execute_from_outside(0, calls(), outside_checkpoint(), upper(@sig));
+    account.execute_from_outside(outside(), outside_checkpoint(), upper(@sig));
 
     assert_eq!(target.get(), 42);
     assert_eq!(target.last_caller(), account.contract_address);
@@ -452,44 +502,82 @@ fn outside_execution_rejects_changes_and_replay() {
     let target = ITargetDispatcher { contract_address: target_address() };
     let sig = fixture_outside::sig();
     let from = outside_checkpoint();
+    let good = outside();
+    as_relayer(account);
 
     // Missing part 1.
     assert_err(
-        safe(account).execute_from_outside(0, calls(), from, upper(@sig)), 'Checkpoint not stored',
+        safe(account).execute_from_outside(good, from, upper(@sig)), 'Checkpoint not stored',
     );
     account.verify_lower(fixture_outside::MSG, lower(@sig), SPLIT);
 
+    // Every field of the request is signed.
     let other = array![
         Call { to: target_address(), selector: selector!("set"), calldata: array![43].span() },
     ];
+    for changed in array![
+        OutsideExecution { calls: other.span(), ..good },
+        OutsideExecution { refund: REFUND + 1, ..good },
+        OutsideExecution { refund: 0, ..good },
+        OutsideExecution { execute_after: 0, ..good },
+        OutsideExecution { execute_before: EXECUTE_BEFORE + 1, ..good },
+        OutsideExecution { caller: 0.try_into().unwrap(), ..good },
+    ] {
+        assert_err(
+            safe(account).execute_from_outside(changed, from, upper(@sig)), 'Checkpoint not stored',
+        );
+    }
     assert_err(
-        safe(account).execute_from_outside(0, other, from, upper(@sig)), 'Checkpoint not stored',
+        safe(account).execute_from_outside(OutsideExecution { nonce: 1, ..good }, from, upper(@sig)),
+        'Wrong outside nonce',
     );
     assert_err(
-        safe(account).execute_from_outside(1, calls(), from, upper(@sig)), 'Wrong outside nonce',
-    );
-    assert_err(
-        safe(account).execute_from_outside(0, calls(), from, flipped(upper(@sig), 9)),
+        safe(account).execute_from_outside(good, from, flipped(upper(@sig), 9)),
         'Invalid SLH-DSA signature',
     );
     // An outside signature cannot be turned into a transaction approval.
     assert_err(
-        safe(account).verify_upper(fixture_outside::MSG, from, upper(@sig)),
+        safe(account).verify_upper(fixture_outside::MSG, relayer(), EXECUTE_BEFORE, REFUND, from, upper(@sig)),
         'Checkpoint not stored',
     );
     assert_eq!(target.get(), 0);
 
-    account.execute_from_outside(0, calls(), from, upper(@sig));
+    account.execute_from_outside(good, from, upper(@sig));
     assert_eq!(target.get(), 42);
 
     // Replay: the nonce moved, and the old nonce is refused.
     account.verify_lower(fixture_outside::MSG, lower(@sig), SPLIT);
+    assert_err(safe(account).execute_from_outside(good, from, upper(@sig)), 'Wrong outside nonce');
     assert_err(
-        safe(account).execute_from_outside(0, calls(), from, upper(@sig)), 'Wrong outside nonce',
+        safe(account).execute_from_outside(OutsideExecution { nonce: 1, ..good }, from, upper(@sig)),
+        'Checkpoint not stored',
     );
-    assert_err(
-        safe(account).execute_from_outside(1, calls(), from, upper(@sig)), 'Checkpoint not stored',
-    );
+}
+
+#[test]
+#[feature("safe_dispatcher")]
+fn outside_execution_is_bound_to_its_caller_and_window() {
+    let account = setup();
+    let target = ITargetDispatcher { contract_address: target_address() };
+    let sig = fixture_outside::sig();
+    let from = outside_checkpoint();
+    account.verify_lower(fixture_outside::MSG, lower(@sig), SPLIT);
+
+    // Someone who copies the last part cannot send it in the relayer's place.
+    start_cheat_caller_address(account.contract_address, other_account_address());
+    assert_err(safe(account).execute_from_outside(outside(), from, upper(@sig)), 'Wrong caller');
+
+    as_relayer(account);
+    start_cheat_block_timestamp_global(EXECUTE_AFTER - 1);
+    assert_err(safe(account).execute_from_outside(outside(), from, upper(@sig)), 'Too early');
+    start_cheat_block_timestamp_global(EXECUTE_BEFORE);
+    assert_err(safe(account).execute_from_outside(outside(), from, upper(@sig)), 'Expired');
+    assert_eq!(target.get(), 0);
+    assert_eq!(account.get_outside_nonce(), 0);
+
+    start_cheat_block_timestamp_global(EXECUTE_AFTER);
+    account.execute_from_outside(outside(), from, upper(@sig));
+    assert_eq!(target.get(), 42);
 }
 
 #[test]
@@ -497,26 +585,127 @@ fn outside_execution_rejects_changes_and_replay() {
 fn a_transaction_signature_cannot_execute_from_outside() {
     let account = setup();
     let sig = fixture_tx::sig();
+    as_relayer(account);
     account.verify_lower(fixture_tx::MSG, lower(@sig), SPLIT);
     assert_err(
-        safe(account).execute_from_outside(0, calls(), tx_checkpoint(), upper(@sig)),
+        safe(account).execute_from_outside(outside(), tx_checkpoint(), upper(@sig)),
         'Checkpoint not stored',
     );
 }
 
-// ---- configuration ----
+// ---- signed terms: refund and expiry ----
 
 #[test]
 #[feature("safe_dispatcher")]
-fn refund_is_changed_by_the_account_only() {
+fn the_terms_of_an_approval_are_signed() {
     let account = setup();
-    let (token, amount) = account.get_refund();
-    assert!(token == token_address() && amount == REFUND);
-    assert_err(safe(account).set_refund(5), 'Self-call only');
-    start_cheat_caller_address(account.contract_address, account.contract_address);
-    account.set_refund(5);
-    let (_, amount) = account.get_refund();
-    assert_eq!(amount, 5);
+    let token = ITokenDispatcher { contract_address: token_address() };
+    let sig = fixture_tx::sig();
+    let from = tx_checkpoint();
+    start_cheat_caller_address(account.contract_address, relayer());
+    account.verify_lower(fixture_tx::MSG, lower(@sig), SPLIT);
+
+    // A relayer cannot raise the refund or stretch the expiry.
+    assert_err(
+        safe(account).verify_upper(TX_HASH, relayer(), EXECUTE_BEFORE, REFUND + 1, from, upper(@sig)),
+        'Checkpoint not stored',
+    );
+    assert_err(
+        safe(account).verify_upper(TX_HASH, relayer(), EXECUTE_BEFORE + 1, REFUND, from, upper(@sig)),
+        'Checkpoint not stored',
+    );
+    // Nor open the approval to another sender.
+    assert_err(
+        safe(account)
+            .verify_upper(TX_HASH, 0.try_into().unwrap(), EXECUTE_BEFORE, REFUND, from, upper(@sig)),
+        'Checkpoint not stored',
+    );
+    assert_eq!(account.approved_until(TX_HASH), 0);
+    assert_eq!(token.sent(account.contract_address), 0);
+}
+
+/// The relayer paid for the first part. Someone who copies the last part from the
+/// mempool cannot send it first and take the refund.
+#[test]
+#[feature("safe_dispatcher")]
+fn the_refund_cannot_be_sniped() {
+    let account = setup();
+    let token = ITokenDispatcher { contract_address: token_address() };
+    let sig = fixture_tx::sig();
+    let from = tx_checkpoint();
+    let sniper = other_account_address();
+    account.verify_lower(fixture_tx::MSG, lower(@sig), SPLIT);
+
+    start_cheat_caller_address(account.contract_address, sniper);
+    // The copied call names the relayer.
+    assert_err(
+        safe(account).verify_upper(TX_HASH, relayer(), EXECUTE_BEFORE, REFUND, from, upper(@sig)),
+        'Wrong caller',
+    );
+    // Naming itself, or nobody, changes the message, which the key did not sign.
+    for claimed in array![sniper, 0.try_into().unwrap()] {
+        assert_err(
+            safe(account).verify_upper(TX_HASH, claimed, EXECUTE_BEFORE, REFUND, from, upper(@sig)),
+            'Checkpoint not stored',
+        );
+    }
+    assert_eq!(account.approved_until(TX_HASH), 0);
+    assert_eq!(token.received(sniper), 0);
+
+    // The honest last part still goes through and is paid.
+    as_relayer(account);
+    account.verify_upper(TX_HASH, relayer(), EXECUTE_BEFORE, REFUND, from, upper(@sig));
+    assert_eq!(token.received(relayer()), REFUND);
+}
+
+#[test]
+#[feature("safe_dispatcher")]
+fn an_approval_expires() {
+    let account = setup();
+    let token = ITokenDispatcher { contract_address: token_address() };
+    let sig = fixture_tx::sig();
+
+    // A dead signature is not approved and earns no refund.
+    start_cheat_caller_address(account.contract_address, relayer());
+    account.verify_lower(fixture_tx::MSG, lower(@sig), SPLIT);
+    start_cheat_block_timestamp_global(EXECUTE_BEFORE);
+    assert_err(
+        safe(account).verify_upper(TX_HASH, relayer(), EXECUTE_BEFORE, REFUND, tx_checkpoint(), upper(@sig)),
+        'Approval expired',
+    );
+    assert_eq!(token.received(relayer()), 0);
+
+    // Approved in time, the transaction is valid up to the expiry and not after.
+    start_cheat_block_timestamp_global(EXECUTE_BEFORE - 1);
+    account.verify_upper(TX_HASH, relayer(), EXECUTE_BEFORE, REFUND, tx_checkpoint(), upper(@sig));
+    as_transaction(TX_HASH);
+    assert_eq!(account.__validate__(calls()), starknet::VALIDATED);
+    start_cheat_block_timestamp_global(EXECUTE_BEFORE);
+    assert_err(safe(account).__validate__(calls()), 'Approval expired');
+}
+
+/// The account used to store its refund and change it by self-call only, so a refund it
+/// could not pay blocked every last part, including the one that would have lowered it.
+#[test]
+#[feature("safe_dispatcher")]
+fn an_unpayable_refund_does_not_lock_the_account() {
+    let account = setup_with_token("BrokeToken");
+    let sig = fixture_tx::sig();
+    start_cheat_caller_address(account.contract_address, relayer());
+    account.verify_lower(fixture_tx::MSG, lower(@sig), SPLIT);
+    assert_err(
+        safe(account).verify_upper(TX_HASH, relayer(), EXECUTE_BEFORE, REFUND, tx_checkpoint(), upper(@sig)),
+        'Refund failed',
+    );
+    assert_eq!(account.approved_until(TX_HASH), 0);
+
+    // The owner signs the same transaction again with a refund the account can pay.
+    let free = fixture_tx_free::sig();
+    account.verify_lower(fixture_tx_free::MSG, lower(@free), SPLIT);
+    let from = checkpoint(fixture_tx_free::pk().span(), fixture_tx_free::MSG, @free);
+    account.verify_upper(TX_HASH, relayer(), EXECUTE_BEFORE, 0, from, upper(@free));
+    as_transaction(TX_HASH);
+    assert_eq!(account.__validate__(calls()), starknet::VALIDATED);
 }
 
 // ---- the verifier by itself ----

@@ -1,13 +1,13 @@
 //! Cost measurements. Each `cost_*` test differs from the `base_*` test of the same name
 //! by exactly one contract call, so the difference is the cost of that call.
-//! `scripts/measure.sh` runs them and prints the differences.
+//! `scripts/measure.py` runs them and prints the differences.
 
 use slh_dsa_plain_account::ISlhDsaPlainAccountDispatcherTrait;
 use slh_dsa_plain_account::slh_dsa::{lower_sig_words, verify_lower, verify_middle};
 use snforge_std::start_cheat_caller_address;
 use crate::test_account::{
-    SPLIT, TX_HASH, approve, as_transaction, calls, lower, outside_checkpoint, part, setup,
-    tx_checkpoint, upper,
+    EXECUTE_BEFORE, REFUND, SPLIT, TX_HASH, approve, as_relayer, as_transaction, calls, lower,
+    outside, outside_checkpoint, part, relayer, setup, tx_checkpoint, upper,
 };
 use crate::{fixture_outside, fixture_tx};
 
@@ -27,7 +27,7 @@ fn run_upper(measure: bool) {
     let from = tx_checkpoint();
     let part = upper(@sig);
     if measure {
-        account.verify_upper(TX_HASH, from, part);
+        account.verify_upper(TX_HASH, relayer(), EXECUTE_BEFORE, REFUND, from, part);
     }
 }
 
@@ -57,9 +57,10 @@ fn run_outside(measure: bool) {
     account.verify_lower(fixture_outside::MSG, lower(@sig), SPLIT);
     let from = outside_checkpoint();
     let part = upper(@sig);
-    let calls = calls();
+    let outside = outside();
+    as_relayer(account);
     if measure {
-        account.execute_from_outside(0, calls, from, part);
+        account.execute_from_outside(outside, from, part);
     }
 }
 
@@ -86,7 +87,7 @@ fn run_three_way(stage: u32, measure: bool) {
     }
     account.verify_middle(fixture_tx::MSG, first, part(@sig, 2, 5), 5);
     if measure {
-        account.verify_upper(TX_HASH, second, part(@sig, 5, 7));
+        account.verify_upper(TX_HASH, relayer(), EXECUTE_BEFORE, REFUND, second, part(@sig, 5, 7));
     }
 }
 
